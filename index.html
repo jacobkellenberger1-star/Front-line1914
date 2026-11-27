@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FRONTLINES VR — The Lost Messenger</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111814;color:#e9e5d8;font-family:system-ui,Arial}
+#screen{position:fixed;inset:0;width:100%;height:100%;display:block}
+#panel{position:fixed;left:16px;top:14px;max-width:min(440px,calc(100vw - 32px));padding:14px 16px;background:#101812df;border:1px solid #75806b;border-radius:12px;backdrop-filter:blur(8px)}
+h1{font-size:20px;letter-spacing:2px;margin:0 0 5px}p{font-size:13px;line-height:1.45;margin:6px 0;color:#d0d0c2}
+#status{font-weight:700;color:#e6c98b}button{border:0;border-radius:9px;padding:12px 16px;font-size:15px;font-weight:700;background:#c5a66c;color:#171711;margin-top:8px}
+#help{font-size:12px;color:#b9c0b2}
+#cross{position:fixed;left:50%;top:50%;width:8px;height:8px;border:1px solid #fff9;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#notice{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);padding:9px 13px;border-radius:8px;background:#101812d9;font-size:13px;text-align:center;max-width:90vw}
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="panel">
+<h1>FRONTLINES VR</h1>
+<p><b>MISSION 01: THE LOST MESSENGER</b></p>
+<p>Explore the abandoned trench and find the field radio. This prototype focuses on exploration and atmosphere.</p>
+<p id="status">Objective: Find the radio.</p>
+<p id="help">Quest: Press Enter VR, then use the left stick to move. Point at the radio and press the trigger to complete the objective.</p>
+<button id="vr">ENTER VR</button>
+</div>
+<div id="cross"></div><div id="notice">A quiet stretch of trench lies ahead…</div>
+<script>
+(()=> {
+'use strict';
+const canvas=document.getElementById('screen'),gl=canvas.getContext('webgl',{alpha:false,antialias:true});
+const status=document.getElementById('status'),notice=document.getElementById('notice'),vrButton=document.getElementById('vr');
+if(!gl){status.textContent='WebGL is not available in this browser.';return;}
+const vs=`attribute vec3 p; attribute vec3 n; uniform mat4 mvp; uniform mat4 model; varying float light; varying vec3 world; void main(){vec4 w=model*vec4(p,1.0);world=w.xyz;light=0.45+0.55*max(dot(normalize(mat3(model)*n),normalize(vec3(-0.4,0.8,0.3))),0.0);gl_Position=mvp*vec4(p,1.0);}`;
+const fs=`precision mediump float; uniform vec4 tint; varying float light; varying vec3 world; void main(){float fog=smoothstep(17.0,43.0,length(world.xz));vec3 col=tint.rgb*light;vec3 fogc=vec3(0.20,0.24,0.20);gl_FragColor=vec4(mix(col,fogc,fog*0.72),tint.a);}`;
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
+const verts=[],norms=[];
+const faces=[
+[[1,0,0],[[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]],
+[[-1,0,0],[[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5],[-.5,-.5,-.5]]],
+[[0,1,0],[[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],
+[[0,-1,0],[[-.5,-.5,.5],[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5]]],
+[[0,0,1],[[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5],[-.5,-.5,.5]]],
+[[0,0,-1],[[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5],[.5,-.5,-.5]]]
+];
+for(const [normal,q] of faces){for(const i of [0,1,2,0,2,3]){verts.push(...q[i]);norms.push(...normal);}}
+const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+const pb=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(pb);gl.vertexAttribPointer(pb,3,gl.FLOAT,false,0,0);
+const nb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,nb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(norms),gl.STATIC_DRAW);
+const nloc=gl.getAttribLocation(prog,'n');gl.enableVertexAttribArray(nloc);gl.vertexAttribPointer(nloc,3,gl.FLOAT,false,0,0);
+const mvpLoc=gl.getUniformLocation(prog,'mvp'),modelLoc=gl.getUniformLocation(prog,'model'),tintLoc=gl.getUniformLocation(prog,'tint');
+function matMul(a,b){let o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
+function invert(a){let out=new Float32Array(16),a00=a[0],a01=a[1],a02=a[2],a03=a[3],a10=a[4],a11=a[5],a12=a[6],a13=a[7],a20=a[8],a21=a[9],a22=a[10],a23=a[11],a30=a[12],a31=a[13],a32=a[14],a33=a[15];let b00=a00*a11-a01*a10,b01=a00*a12-a02*a10,b02=a00*a13-a03*a10,b03=a01*a12-a02*a11,b04=a01*a13-a03*a11,b05=a02*a13-a03*a12,b06=a20*a31-a21*a30,b07=a20*a32-a22*a30,b08=a20*a33-a23*a30,b09=a21*a32-a22*a31,b10=a21*a33-a23*a31,b11=a22*a33-a23*a32;let det=b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;if(!det)return a;det=1/det;out[0]=(a11*b11-a12*b10+a13*b09)*det;out[1]=(a02*b10-a01*b11-a03*b09)*det;out[2]=(a31*b05-a32*b04+a33*b03)*det;out[3]=(a22*b04-a21*b05-a23*b03)*det;out[4]=(a12*b08-a10*b11-a13*b07)*det;out[5]=(a00*b11-a02*b08+a03*b07)*det;out[6]=(a32*b02-a30*b05-a33*b01)*det;out[7]=(a20*b05-a22*b02+a23*b01)*det;out[8]=(a10*b10-a11*b08+a13*b06)*det;out[9]=(a01*b08-a00*b10-a03*b06)*det;out[10]=(a30*b04-a31*b02+a33*b00)*det;out[11]=(a21*b02-a20*b04-a23*b00)*det;out[12]=(a11*b07-a10*b09-a12*b06)*det;out[13]=(a00*b09-a01*b07+a02*b06)*det;out[14]=(a31*b01-a30*b03-a32*b00)*det;out[15]=(a20*b03-a21*b01+a22*b00)*det;return out;}
+function model(x,y,z,sx,sy,sz){return new Float32Array([sx,0,0,0,0,sy,0,0,0,0,sz,0,x,y,z,1]);}
+const objects=[];
+function add(x,y,z,sx,sy,sz,color,name=''){objects.push({m:model(x,y,z,sx,sy,sz),c:color,name});}
+const dirt=[.31,.29,.22,1],mud=[.22,.23,.18,1],wood=[.30,.20,.12,1],sand=[.48,.43,.31,1],metal=[.20,.23,.22,1],green=[.20,.27,.20,1];
+// Ground and trench floor
+add(0,-1.1,-18,18,.35,48,dirt);
+add(0,-.86,-18,4.3,.12,48,mud);
+// Trench banks, timber braces, sandbags
+add(-3.2,.15,-18,2.1,2.7,48,dirt);add(3.2,.15,-18,2.1,2.7,48,dirt);
+for(let z=-2;z>-43;z-=3.2){
+ add(-1.18,-.03,z,.12,1.75,.16,wood);add(1.18,-.03,z,.12,1.75,.16,wood);
+ add(-1.55,.55,z,1.0,.32,2.0,sand);add(1.55,.55,z,1.0,.32,2.0,sand);
+ add(-1.2,-.72,z,.12,.12,2.0,wood);add(1.2,-.72,z,.12,.12,2.0,wood);
+}
+for(let i=0;i<22;i++){let x=(Math.sin(i*8.3)*5),z=-5-(i*1.7);add(x,-.82,z,.12,.08,.12,[.18,.17,.13,1]);}
+for(let z=-8;z>-40;z-=8){add(-1.1,.86,z,.08,.08,2.3,wood);add(1.1,.86,z,.08,.08,2.3,wood);}
+ // Crates and scattered equipment
+add(-.55,-.42,-7,.75,.7,.7,wood);add(.63,-.48,-15,.8,.58,.65,wood);add(-.55,-.5,-25,.65,.6,.65,wood);
+add(-.3,-.55,-12,.22,.22,.6,metal);
+ // Radio station at the end of the trench
+add(0,-.15,-31,.95,.12,.75,wood,'table');add(0,.03,-31,.42,.25,.3,metal,'radio');
+add(0,.27,-31,.06,.28,.06,metal,'antenna');add(-.22,.19,-31,.1,.06,.1,green,'radio-light');
+ // Distant skyline and cloudy sky backdrop
+add(0,5,-46,100,18,2,[.22,.27,.25,1]);add(0,-1.7,-18,100,.2,100,[.18,.20,.16,1]);
+const radioPos=[0,.03,-31];let completed=false;
+let player=[0,0,0],lastTime=0,session=null,refSpace=null,hit=false;
+function draw(vp,view,baseLayer){gl.useProgram(prog);gl.enable(gl.DEPTH_TEST);gl.clearColor(.17,.21,.19,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);let pose=view.transform.matrix;let camera=new Float32Array(pose);camera[12]+=player[0];camera[13]+=player[1];camera[14]+=player[2];let viewM=invert(camera);for(const o of objects){let mvp=matMul(vp,matMul(viewM,o.m));gl.uniformMatrix4fv(mvpLoc,false,mvp);gl.uniformMatrix4fv(modelLoc,false,o.m);gl.uniform4fv(tintLoc,o.c);gl.drawArrays(gl.TRIANGLES,0,36);}}
+function frame(t,frame){let dt=Math.min(.05,(t-lastTime)/1000||0);lastTime=t;const pose=frame.getViewerPose(refSpace);if(!pose)return;const inputs=frame.session.inputSources;for(const src of inputs){if(!src.gamepad)continue;const a=src.gamepad.axes; if(a.length>=4){let sx=a[2]||0,sy=a[3]||0;if(Math.abs(sx)+Math.abs(sy)>.15){let head=pose.transform.orientation;let sin=2*(head.w*head.y+head.x*head.z),cos=1-2*(head.y*head.y+head.z*head.z),yaw=Math.atan2(sin,cos);let speed=dt*2.2;player[0]+=(-Math.sin(yaw)*(-sy)+Math.cos(yaw)*sx)*speed;player[2]+=(-Math.cos(yaw)*(-sy)-Math.sin(yaw)*sx)*speed;}}
+ if(src.gamepad.buttons[0]?.pressed&&!completed){let p=pose.transform.position;let dx=p.x+player[0]-radioPos[0],dy=p.y-radioPos[1],dz=p.z+player[2]-radioPos[2];if(Math.hypot(dx,dy,dz)<3.2){completed=true;status.textContent='Objective complete: Radio recovered.';notice.textContent='MISSION COMPLETE — The message has been recovered.';}}
+ }
+for(const v of pose.views){const vp=v.projectionMatrix;const viewObj=frame.getViewerPose(refSpace).views.find(x=>x===v)||v;let vpArr=new Float32Array(vp);let glLayer=frame.session.renderState.baseLayer;let rect=glLayer.getViewport(v);gl.viewport(rect.x,rect.y,rect.width,rect.height);draw(vpArr,v,glLayer);}
+frame.session.requestAnimationFrame(frameLoop);
+}
+function frameLoop(t,f){frame(t,f);}
+async function enterVR(){if(!navigator.xr){notice.textContent='WebXR is not available. Open this file from an HTTPS website in Quest Browser.';return;}try{let ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok){notice.textContent='This browser does not support immersive VR.';return;}session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor']});session.addEventListener('end',()=>{session=null;vrButton.disabled=false;vrButton.textContent='ENTER VR';});gl.makeXRCompatible();let layer=new XRWebGLLayer(session,gl);session.updateRenderState({baseLayer:layer});refSpace=await session.requestReferenceSpace('local-floor');vrButton.disabled=true;vrButton.textContent='IN VR';document.getElementById('panel').style.opacity='.75';session.requestAnimationFrame(frameLoop);}catch(e){notice.textContent='Could not start VR: '+e.message;}}
+vrButton.addEventListener('click',enterVR);
+function preview(){if(session)return;let w=canvas.clientWidth,h=canvas.clientHeight;if(canvas.width!==w*devicePixelRatio||canvas.height!==h*devicePixelRatio){canvas.width=w*devicePixelRatio;canvas.height=h*devicePixelRatio;}gl.viewport(0,0,canvas.width,canvas.height);let aspect=canvas.width/canvas.height,f=1/Math.tan(Math.PI/6),near=.1,far=100;let proj=new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0]);let fake={transform:{matrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,1.6,0,1])}};let view=new Float32Array(fake.transform.matrix);view[12]=player[0];view[14]=player[2];let vm=invert(view);gl.clearColor(.17,.21,.19,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);for(const o of objects){let mvp=matMul(proj,matMul(vm,o.m));gl.uniformMatrix4fv(mvpLoc,false,mvp);gl.uniformMatrix4fv(modelLoc,false,o.m);gl.uniform4fv(tintLoc,o.c);gl.drawArrays(gl.TRIANGLES,0,36);}}
+function loop(){if(!session){preview();requestAnimationFrame(loop);}}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
